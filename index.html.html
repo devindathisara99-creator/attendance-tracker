@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusPulse — 80% Attendance & Timetable Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tab-btn.active {
+      background-color: #4f46e5;
+      color: #ffffff;
+      box-shadow: 0 1px 3px rgba(79, 70, 229, 0.3);
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1rem;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Live Class-Start Notification Banner -->
+  <div id="classAlertBanner" class="hidden fixed top-4 right-4 z-50 max-w-sm w-full bg-slate-900 text-white rounded-2xl shadow-2xl border border-indigo-500/40 p-4 transition-all">
+    <div class="flex items-start gap-3">
+      <div class="p-2 rounded-xl bg-indigo-500/20 text-indigo-300 shrink-0">
+        <i data-lucide="bell-ring" class="w-5 h-5"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-xs font-semibold uppercase tracking-wider text-indigo-300">Class Starting Now</p>
+        <h4 id="alertCourseTitle" class="text-sm font-bold text-white truncate mt-0.5">FIN 2370 — Financial Management</h4>
+        <p id="alertCourseMeta" class="text-xs text-slate-300 mt-0.5">10:00 AM • Please mark your attendance</p>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button id="alertMarkPresentBtn" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-xs font-semibold text-white transition">Mark Present</button>
+          <button id="alertMarkAbsentBtn" class="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-600 text-xs font-semibold text-white transition">Mark Absent</button>
+          <button id="alertDismissBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition">Dismiss</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- Reset Confirmation Modal -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="p-2 rounded-xl bg-rose-100 text-rose-600 shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Clear Attendance Logs?</h3>
+          <p class="text-xs text-slate-500 mt-1">This clears all marked attendance logs so you can start fresh. Your courses and timetable will be kept.</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="cancelResetBtn" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
+        <button id="confirmResetBtn" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-semibold text-white">Clear Logs</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="graduation-cap" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 leading-tight">CampusPulse</h1>
+          <p class="text-xs text-slate-500">80% Attendance &amp; Timetable Tracker</p>
+        </div>
+      </div>
+
+      <!-- Semester Date Window & Quick Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+          <span class="font-medium text-slate-500 hidden sm:inline">Semester:</span>
+          <input type="date" id="semStartInput" aria-label="Semester Start Date" class="bg-transparent font-semibold text-slate-700 focus:outline-none cursor-pointer" />
+          <span class="text-slate-400">→</span>
+          <input type="date" id="semEndInput" aria-label="Semester End Date" class="bg-transparent font-semibold text-slate-700 focus:outline-none cursor-pointer" />
+        </div>
+
+        <button id="toggleNotifBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+          <i data-lucide="bell" class="w-3.5 h-3.5 text-indigo-600"></i>
+          <span id="notifBtnLabel">Alerts: On</span>
+        </button>
+
+        <button id="testNotifBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 transition" title="Preview a class-start notification">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Test Alert</span>
+        </button>
+
+        <button id="demoDataBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition">
+          <i data-lucide="database" class="w-3.5 h-3.5"></i>
+          <span>Load Sample Data</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs & Always-Visible Backup Bar -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+      <nav class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl" role="tablist">
+        <button class="tab-btn active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition" data-tab="dashboard">Dashboard &amp; Mark</button>
+        <button class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition" data-tab="cutplanner">80% Cut-Class Planner</button>
+        <button class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition" data-tab="analytics">Daily / Weekly / Monthly</button>
+        <button class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition" data-tab="timetable">Timetable &amp; Courses</button>
+      </nav>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span id="semRangeSummary" class="text-slate-500 font-medium">0 days in range</span>
+        <button id="exportCsvBtn" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">Export CSV</button>
+        <button id="exportJsonBtn" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold transition">Backup JSON</button>
+        <label for="importJsonInput" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold cursor-pointer transition">Restore JSON</label>
+        <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden" />
+        <button id="clearDataBtn" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold transition">Reset</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- TAB 1: DASHBOARD & DAILY MARKING -->
+    <section id="tab-dashboard" class="space-y-6">
+      <!-- KPI Row -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card p-4">
+          <p class="text-xs font-medium text-slate-500">Overall Semester Attendance</p>
+          <div class="flex items-baseline justify-between mt-2">
+            <span id="kpiOverallPct" class="text-2xl sm:text-3xl font-extrabold text-slate-900">—</span>
+            <span id="kpiOverallBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">No logs</span>
+          </div>
+          <p id="kpiOverallCounts" class="text-xs text-slate-500 mt-1">0 attended of 0 classes</p>
+        </div>
+
+        <div class="card p-4">
+          <p class="text-xs font-medium text-slate-500">Courses Above 80%</p>
+          <div class="flex items-baseline justify-between mt-2">
+            <span id="kpiSafeCourses" class="text-2xl sm:text-3xl font-extrabold text-emerald-600">0 / 6</span>
+            <i data-lucide="shield-check" class="w-5 h-5 text-emerald-500"></i>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Target threshold: 80.0%</p>
+        </div>
+
+        <div class="card p-4">
+          <p class="text-xs font-medium text-slate-500">Total Safe Cuts Left</p>
+          <div class="flex items-baseline justify-between mt-2">
+            <span id="kpiTotalCuts" class="text-2xl sm:text-3xl font-extrabold text-indigo-600">0</span>
+            <i data-lucide="coffee" class="w-5 h-5 text-indigo-500"></i>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Across courses currently &ge; 80%</p>
+        </div>
+
+        <div class="card p-4">
+          <p class="text-xs font-medium text-slate-500">Next Scheduled Class</p>
+          <div class="mt-2">
+            <p id="kpiNextClass" class="text-sm font-bold text-slate-900 truncate">No more today</p>
+            <p id="kpiNextClassMeta" class="text-xs text-slate-500 mt-0.5">Check Timetable tab</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Daily Marking & Graphical Subject Chart -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left: Daily Attendance Marker -->
+        <div class="lg:col-span-5 card p-5 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Mark Daily Attendance</h2>
+              <p class="text-xs text-slate-500">Log Present, Absent, or Cancelled for any date</p>
+            </div>
+            <input type="date" id="markDateInput" aria-label="Attendance Date" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div id="markDateWarning" class="hidden mt-3 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+            Selected date is outside your Semester Start–End range. It will be saved, but excluded from semester stats until you widen the range.
+          </div>
+
+          <div id="dailyMarkList" class="mt-4 space-y-2.5 flex-1">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+
+        <!-- Right: 1-to-1 Subject Attendance Graphical Chart -->
+        <div class="lg:col-span-7 card p-5 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Subject-by-Subject Attendance (80% Goal)</h2>
+              <p class="text-xs text-slate-500">Graphical 1-to-1 comparison within your semester dates</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> &ge; 80%</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> 75–79%</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> &lt; 75%</span>
+            </div>
+          </div>
+
+          <div class="relative h-72 mt-4">
+            <canvas id="subjectBarChart"></canvas>
+          </div>
+
+          <div id="subjectMiniPills" class="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 80% CUT-CLASS PLANNER -->
+    <section id="tab-cutplanner" class="hidden space-y-6">
+      <div class="card p-5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white border-0">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-bold">80% Target &amp; Cut-Class Calculator</h2>
+            <p class="text-xs sm:text-sm text-indigo-100 mt-1">
+              Know exactly how many classes you can safely skip without dropping below 80%, or how many consecutive classes you must attend to recover.
+            </p>
+          </div>
+          <div class="bg-white/15 backdrop-blur rounded-xl px-4 py-2.5 text-xs shrink-0">
+            <p class="font-semibold text-indigo-100">Formula Used</p>
+            <p class="font-mono mt-0.5">Safe Cuts = &lfloor;Attended / 0.80 &minus; Total&rfloor;</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive What-If Simulator -->
+      <div class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">What-If Attendance Simulator</h3>
+            <p class="text-xs text-slate-500">Test skipping or attending upcoming classes for any course</p>
+          </div>
+          <select id="simCourseSelect" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mt-4 items-center">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">
+              Upcoming Classes I Attend: <span id="simAttendVal" class="text-emerald-600 font-bold">0</span>
+            </label>
+            <input type="range" id="simAttendRange" min="0" max="15" value="0" class="w-full accent-emerald-600" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">
+              Upcoming Classes I Cut / Skip: <span id="simSkipVal" class="text-rose-600 font-bold">0</span>
+            </label>
+            <input type="range" id="simSkipRange" min="0" max="15" value="0" class="w-full accent-rose-600" />
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center">
+            <p class="text-xs text-slate-500 font-medium">Projected Attendance</p>
+            <p id="simProjectedPct" class="text-2xl font-extrabold text-slate-900 mt-1">—</p>
+            <p id="simProjectedNote" class="text-xs text-slate-500 mt-0.5">Select values to simulate</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Per-Subject Cut Cards -->
+      <div id="cutPlannerGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- TAB 3: DAILY / WEEKLY / MONTHLY ANALYTICS -->
+    <section id="tab-analytics" class="hidden space-y-6">
+      <div class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Attendance Breakdown by Period</h2>
+            <p class="text-xs text-slate-500">Calculated strictly between your Semester Start &amp; End dates</p>
+          </div>
+          <div class="inline-flex rounded-xl bg-slate-100 p-1">
+            <button class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-sm" data-period="daily">Daily</button>
+            <button class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900" data-period="weekly">Weekly</button>
+            <button class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900" data-period="monthly">Monthly</button>
+          </div>
+        </div>
+
+        <div class="relative h-72 mt-4">
+          <canvas id="periodTrendChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 id="periodTableTitle" class="text-sm font-bold text-slate-900">Daily Attendance Log</h3>
+          <span id="periodRowCount" class="text-xs text-slate-500">0 entries</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+                <th class="py-3 px-4 font-semibold">Period</th>
+                <th class="py-3 px-4 font-semibold">Present</th>
+                <th class="py-3 px-4 font-semibold">Absent</th>
+                <th class="py-3 px-4 font-semibold">Cancelled</th>
+                <th class="py-3 px-4 font-semibold">Attendance %</th>
+                <th class="py-3 px-4 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody id="periodTableBody" class="divide-y divide-slate-100">
+              <!-- Rendered by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TIMETABLE & COURSES -->
+    <section id="tab-timetable" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Add / Manage Courses -->
+        <div class="lg:col-span-5 card p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Your Courses</h2>
+            <p class="text-xs text-slate-500">Add new courses or manage existing ones</p>
+          </div>
+
+          <form id="addCourseForm" class="space-y-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div class="grid grid-cols-3 gap-2">
+              <input type="text" id="newCourseCode" placeholder="Code (e.g. HRM 2370)" required class="col-span-1 px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input type="text" id="newCourseName" placeholder="Course Name" required class="col-span-2 px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <button type="submit" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+              + Add Course
+            </button>
+          </form>
+
+          <div id="coursesList" class="space-y-2 max-h-96 overflow-y-auto pr-1">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+
+        <!-- Weekly Timetable Builder -->
+        <div class="lg:col-span-7 card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Weekly Class Timetable</h2>
+              <p class="text-xs text-slate-500">Triggers automatic class-start attendance alerts</p>
+            </div>
+            <button id="exportIcsBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 transition" title="Import into Google Calendar for phone reminders even when Chrome is closed">
+              <i data-lucide="calendar-plus" class="w-3.5 h-3.5"></i>
+              <span>Export to Google Calendar (.ics)</span>
+            </button>
+          </div>
+
+          <form id="addTimetableForm" class="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <select id="ttDay" class="px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white font-medium">
+              <option value="1">Monday</option>
+              <option value="2">Tuesday</option>
+              <option value="3">Wednesday</option>
+              <option value="4">Thursday</option>
+              <option value="5">Friday</option>
+              <option value="6">Saturday</option>
+              <option value="0">Sunday</option>
+            </select>
+            <select id="ttCourse" class="sm:col-span-2 px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white font-medium"></select>
+            <input type="time" id="ttTime" value="09:00" required class="px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white font-medium" />
+            <button type="submit" class="col-span-2 sm:col-span-1 py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+              + Add Slot
+            </button>
+          </form>
+
+          <div id="timetableGrid" class="space-y-3">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ---------- DEFAULT DATA ----------
+    const DEFAULT_COURSES = [
+      { id: 'fin2370', code: 'FIN 2370', name: 'Financial Management', color: '#4f46e5' },
+      { id: 'fin2371', code: 'FIN 2371', name: 'Financial Mathematics', color: '#0ea5e9' },
+      { id: 'acc2370', code: 'ACC 2370', name: 'Management Accounting', color: '#10b981' },
+      { id: 'bec2370', code: 'BEC 2370', name: 'Macroeconomics', color: '#f59e0b' },
+      { id: 'mar2370', code: 'MAR 2370', name: 'Marketing Management', color: '#ec4899' },
+      { id: 'dsc2370', code: 'DSC 2370', name: 'Operations Management', color: '#8b5cf6' }
+    ];
+
+    const DEFAULT_TIMETABLE = [
+      { id: 'tt1', day: 1, courseId: 'fin2370', time: '08:30', room: 'Hall A1' },
+      { id: 'tt2', day: 1, courseId: 'acc2370', time: '10:30', room: 'Hall B2' },
+      { id: 'tt3', day: 2, courseId: 'fin2371', time: '09:00', room: 'Lab 03' },
+      { id: 'tt4', day: 2, courseId: 'bec2370', time: '13:30', room: 'Hall C1' },
+      { id: 'tt5', day: 3, courseId: 'mar2370', time: '08:30', room: 'Hall A2' },
+      { id: 'tt6', day: 3, courseId: 'dsc2370', time: '11:00', room: 'Hall B1' },
+      { id: 'tt7', day: 4, courseId: 'fin2370', time: '10:00', room: 'Hall A1' },
+      { id: 'tt8', day: 4, courseId: 'fin2371', time: '14:00', room: 'Lab 03' },
+      { id: 'tt9', day: 5, courseId: 'acc2370', time: '09:30', room: 'Hall B2' },
+      { id: 'tt10', day: 5, courseId: 'mar2370', time: '13:00', room: 'Hall A2' },
+      { id: 'tt11', day: 6, courseId: 'bec2370', time: '10:00', room: 'Hall C1' },
+      { id: 'tt12', day: 6, courseId: 'dsc2370', time: '12:00', room: 'Hall B1' }
+    ];
+
+    const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const STORAGE_KEY = 'campuspulse_attendance_v1';
+
+    function getTodayISO() {
+      const d = new Date();
+      const tzOffset = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - tzOffset).toISOString().slice(0, 10);
+    }
+
+    function formatLocalISO(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function addDaysISO(iso, delta) {
+      const d = new Date(iso + 'T00:00:00');
+      d.setDate(d.getDate() + delta);
+      return formatLocalISO(d);
+    }
+
+    const TODAY = getTodayISO();
+
+    // ---------- STATE ----------
+    let state = {
+      semesterStart: addDaysISO(TODAY, -45),
+      semesterEnd: addDaysISO(TODAY, 30),
+      selectedDate: TODAY,
+      activeTab: 'dashboard',
+      analyticsPeriod: 'daily',
+      notificationsEnabled: true,
+      notifiedSlotsToday: {},
+      courses: JSON.parse(JSON.stringify(DEFAULT_COURSES)),
+      timetable: JSON.parse(JSON.stringify(DEFAULT_TIMETABLE)),
+      logs: {}
+    };
+
+    let subjectChartInstance = null;
+    let trendChartInstance = null;
+    let activeAlertSlot = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.courses)) {
+            state = { ...state, ...parsed };
+          }
+        }
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+    }
+
+    // ---------- HELPERS ----------
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        warn: 'bg-amber-600 text-white',
+        error: 'bg-rose-600 text-white'
+      };
+      el.className = `${colors[type] || colors.info} px-3.5 py-2.5 rounded-xl shadow-lg text-xs font-medium pointer-events-auto transition-opacity`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function isDateInSemester(iso) {
+      if (!state.semesterStart || !state.semesterEnd) return true;
+      return iso >= state.semesterStart && iso <= state.semesterEnd;
+    }
+
+    function getCourseStats(courseId) {
+      let present = 0;
+      let absent = 0;
+      let cancelled = 0;
+
+      Object.keys(state.logs).forEach((dateStr) => {
+        if (!isDateInSemester(dateStr)) return;
+        const status = state.logs[dateStr]?.[courseId];
+        if (status === 'present') present++;
+        else if (status === 'absent') absent++;
+        else if (status === 'cancelled') cancelled++;
+      });
+
+      const total = present + absent;
+      const pct = total > 0 ? (present / total) * 100 : null;
+      let canCut = 0;
+      let needAttend = 0;
+
+      if (total > 0) {
+        if (pct >= 80) {
+          canCut = Math.max(0, Math.floor(present / 0.8 - total + 1e-9));
+        } else {
+          needAttend = Math.max(1, Math.ceil(4 * total - 5 * present - 1e-9));
+        }
+      }
+
+      return { present, absent, cancelled, total, pct, canCut, needAttend };
+    }
+
+    function getOverallStats() {
+      let present = 0;
+      let absent = 0;
+      let safeCourses = 0;
+      let totalCuts = 0;
+
+      state.courses.forEach((c) => {
+        const s = getCourseStats(c.id);
+        present += s.present;
+        absent += s.absent;
+        if (s.pct !== null && s.pct >= 80) {
+          safeCourses++;
+          totalCuts += s.canCut;
+        }
+      });
+
+      const total = present + absent;
+      const pct = total > 0 ? (present / total) * 100 : null;
+      return { present, absent, total, pct, safeCourses, totalCuts };
+    }
+
+    function markAttendance(dateStr, courseId, status) {
+      if (!state.logs[dateStr]) state.logs[dateStr] = {};
+      if (state.logs[dateStr][courseId] === status) {
+        delete state.logs[dateStr][courseId];
+        if (Object.keys(state.logs[dateStr]).length === 0) delete state.logs[dateStr];
+      } else {
+        state.logs[dateStr][courseId] = status;
+      }
+      saveState();
+      renderAll();
+    }
+
+    // ---------- RENDERING ----------
+    function renderHeaderControls() {
+      document.getElementById('semStartInput').value = state.semesterStart;
+      document.getElementById('semEndInput').value = state.semesterEnd;
+      document.getElementById('markDateInput').value = state.selectedDate;
+
+      const d1 = new Date(state.semesterStart + 'T00:00:00');
+      const d2 = new Date(state.semesterEnd + 'T00:00:00');
+      const diffDays = Math.max(0, Math.round((d2 - d1) / 86400000) + 1);
+      document.getElementById('semRangeSummary').textContent = `${diffDays} days in semester window`;
+
+      document.getElementById('notifBtnLabel').textContent = state.notificationsEnabled ? 'Alerts: On' : 'Alerts: Off';
+    }
+
+    function renderKPIs() {
+      const overall = getOverallStats();
+      const pctEl = document.getElementById('kpiOverallPct');
+      const badgeEl = document.getElementById('kpiOverallBadge');
+      const countsEl = document.getElementById('kpiOverallCounts');
+
+      if (overall.pct === null) {
+        pctEl.textContent = '—';
+        badgeEl.textContent = 'No logs yet';
+        badgeEl.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+      } else {
+        pctEl.textContent = `${overall.pct.toFixed(1)}%`;
+        if (overall.pct >= 80) {
+          badgeEl.textContent = 'On Target';
+          badgeEl.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+        } else if (overall.pct >= 75) {
+          badgeEl.textContent = 'Borderline';
+          badgeEl.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700';
+        } else {
+          badgeEl.textContent = 'Below 80%';
+          badgeEl.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+        }
+      }
+      countsEl.textContent = `${overall.present} attended of ${overall.total} held classes`;
+
+      document.getElementById('kpiSafeCourses').textContent = `${overall.safeCourses} / ${state.courses.length}`;
+      document.getElementById('kpiTotalCuts').textContent = overall.totalCuts;
+
+      const now = new Date();
+      const todayDay = now.getDay();
+      const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const todaySlots = state.timetable
+        .filter((t) => Number(t.day) === todayDay)
+        .sort((a, b) => a.time.localeCompare(b.time));
+      const upcoming = todaySlots.find((t) => t.time >= nowHHMM) || todaySlots[0];
+
+      const nextTitleEl = document.getElementById('kpiNextClass');
+      const nextMetaEl = document.getElementById('kpiNextClassMeta');
+      if (upcoming) {
+        const course = state.courses.find((c) => c.id === upcoming.courseId);
+        nextTitleEl.textContent = course ? `${course.code} — ${course.name}` : 'Scheduled Class';
+        nextMetaEl.textContent = `${DAY_NAMES[todayDay]} at ${upcoming.time}${upcoming.room ? ' • ' + upcoming.room : ''}`;
+      } else {
+        nextTitleEl.textContent = 'No classes today';
+        nextMetaEl.textContent = 'Add slots in Timetable tab';
+      }
+    }
+
+    function renderDailyMarkList() {
+      const dateStr = state.selectedDate;
+      const warnEl = document.getElementById('markDateWarning');
+      if (!isDateInSemester(dateStr)) warnEl.classList.remove('hidden');
+      else warnEl.classList.add('hidden');
+
+      const dayOfWeek = new Date(dateStr + 'T00:00:00').getDay();
+      const scheduledIds = new Set(state.timetable.filter((t) => Number(t.day) === dayOfWeek).map((t) => t.courseId));
+
+      const container = document.getElementById('dailyMarkList');
+      container.innerHTML = '';
+
+      state.courses.forEach((course) => {
+        const currentStatus = state.logs[dateStr]?.[course.id] || null;
+        const isScheduled = scheduledIds.has(course.id);
+
+        const row = document.createElement('div');
+        row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/60';
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${course.color}"></span>
+              <span class="text-xs font-bold text-slate-900">${course.code}</span>
+              ${isScheduled ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[10px] font-semibold">Scheduled</span>' : ''}
+            </div>
+            <p class="text-xs text-slate-600 truncate mt-0.5">${course.name}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button data-course="${course.id}" data-status="present" class="mark-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${currentStatus === 'present' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600 hover:bg-emerald-50'}">Present</button>
+            <button data-course="${course.id}" data-status="absent" class="mark-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${currentStatus === 'absent' ? 'bg-rose-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600 hover:bg-rose-50'}">Absent</button>
+            <button data-course="${course.id}" data-status="cancelled" class="mark-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${currentStatus === 'cancelled' ? 'bg-slate-700 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-100'}" title="Class Cancelled">Off</button>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+
+      container.querySelectorAll('.mark-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          markAttendance(state.selectedDate, btn.dataset.course, btn.dataset.status);
+        });
+      });
+    }
+
+    function renderSubjectChartAndPills() {
+      const labels = state.courses.map((c) => c.code);
+      const statsList = state.courses.map((c) => ({ course: c, stats: getCourseStats(c.id) }));
+      const dataValues = statsList.map((item) => (item.stats.pct === null ? 0 : Number(item.stats.pct.toFixed(1))));
+      const barColors = statsList.map((item) => {
+        if (item.stats.pct === null) return '#cbd5e1';
+        if (item.stats.pct >= 80) return '#10b981';
+        if (item.stats.pct >= 75) return '#f59e0b';
+        return '#ef4444';
+      });
+
+      const ctx = document.getElementById('subjectBarChart').getContext('2d');
+      if (subjectChartInstance) subjectChartInstance.destroy();
+
+      subjectChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Attendance %',
+              data: dataValues,
+              backgroundColor: barColors,
+              borderRadius: 8,
+              barPercentage: 0.6
+            },
+            {
+              label: '80% Target',
+              data: labels.map(() => 80),
+              type: 'line',
+              borderColor: '#4f46e5',
+              borderWidth: 2,
+              borderDash: [6, 4],
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 100,
+              ticks: { callback: (v) => v + '%' }
+            }
+          },
+          plugins: {
+            legend: { display: true, position: 'bottom' },
+            tooltip: {
+              callbacks: {
+                label: (ctxItem) => {
+                  if (ctxItem.datasetIndex === 1) return 'Target: 80%';
+                  const s = statsList[ctxItem.dataIndex].stats;
+                  if (s.total === 0) return 'No classes marked yet';
+                  return `${ctxItem.parsed.y}% (${s.present}/${s.total} classes)`;
+                }
+              }
+            }
+          }
+        }
+      });
+
+      const pillsEl = document.getElementById('subjectMiniPills');
+      pillsEl.innerHTML = '';
+      statsList.forEach(({ course, stats }) => {
+        const pctStr = stats.pct === null ? '—' : `${stats.pct.toFixed(1)}%`;
+        const statusColor = stats.pct === null ? 'text-slate-500' : stats.pct >= 80 ? 'text-emerald-600' : stats.pct >= 75 ? 'text-amber-600' : 'text-rose-600';
+        const pill = document.createElement('div');
+        pill.className = 'p-2.5 rounded-xl border border-slate-200 bg-slate-50/70';
+        pill.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800">${course.code}</span>
+            <span class="text-xs font-extrabold ${statusColor}">${pctStr}</span>
+          </div>
+          <p class="text-[11px] text-slate-500 truncate mt-0.5">${stats.present}/${stats.total} held</p>
+        `;
+        pillsEl.appendChild(pill);
+      });
+    }
+
+    function renderCutPlanner() {
+      const grid = document.getElementById('cutPlannerGrid');
+      grid.innerHTML = '';
+
+      state.courses.forEach((course) => {
+        const s = getCourseStats(course.id);
+        const pctStr = s.pct === null ? '—' : `${s.pct.toFixed(1)}%`;
+        const barWidth = s.pct === null ? 0 : Math.min(100, s.pct);
+
+        let adviceHtml = '';
+        let badgeHtml = '';
+        let barColor = 'bg-slate-300';
+
+        if (s.total === 0) {
+          badgeHtml = '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">No Data</span>';
+          adviceHtml = 'Mark your first class to see how many cuts you have.';
+        } else if (s.pct >= 80) {
+          barColor = 'bg-emerald-500';
+          badgeHtml = '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">Safe &ge; 80%</span>';
+          if (s.canCut > 0) {
+            adviceHtml = `You can safely cut <strong class="text-emerald-700">${s.canCut}</strong> more class${s.canCut > 1 ? 'es' : ''} and still stay &ge; 80%.`;
+          } else {
+            adviceHtml = 'Right on the 80% edge — <strong class="text-amber-700">0 cuts available</strong> right now.';
+          }
+        } else {
+          barColor = s.pct >= 75 ? 'bg-amber-500' : 'bg-rose-500';
+          badgeHtml = '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">Action Needed</span>';
+          adviceHtml = `Attend the next <strong class="text-rose-700">${s.needAttend}</strong> class${s.needAttend > 1 ? 'es' : ''} in a row to reach 80%.`;
+        }
+
+        const card = document.createElement('div');
+        card.className = 'card p-4 flex flex-col justify-between space-y-3';
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">${course.code}</span>
+              ${badgeHtml}
+            </div>
+            <h4 class="text-sm font-bold text-slate-900 mt-1">${course.name}</h4>
+          </div>
+
+          <div>
+            <div class="flex items-baseline justify-between text-xs mb-1.5">
+              <span class="text-slate-500">${s.present} present / ${s.total} total</span>
+              <span class="text-base font-extrabold text-slate-900">${pctStr}</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden relative">
+              <div class="h-full ${barColor} transition-all" style="width:${barWidth}%"></div>
+              <div class="absolute top-0 bottom-0 w-0.5 bg-slate-900/60" style="left:80%" title="80% Target"></div>
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100">${adviceHtml}</p>
+        `;
+        grid.appendChild(card);
+      });
+
+      const simSelect = document.getElementById('simCourseSelect');
+      const prevVal = simSelect.value;
+      simSelect.innerHTML = state.courses.map((c) => `<option value="${c.id}">${c.code} — ${c.name}</option>`).join('');
+      if (prevVal && state.courses.some((c) => c.id === prevVal)) simSelect.value = prevVal;
+      updateSimulator();
+    }
+
+    function updateSimulator() {
+      const courseId = document.getElementById('simCourseSelect').value;
+      const addAttend = Number(document.getElementById('simAttendRange').value);
+      const addSkip = Number(document.getElementById('simSkipRange').value);
+
+      document.getElementById('simAttendVal').textContent = addAttend;
+      document.getElementById('simSkipVal').textContent = addSkip;
+
+      const s = getCourseStats(courseId);
+      const newAttend = s.present + addAttend;
+      const newTotal = s.total + addAttend + addSkip;
+
+      const pctEl = document.getElementById('simProjectedPct');
+      const noteEl = document.getElementById('simProjectedNote');
+
+      if (newTotal === 0) {
+        pctEl.textContent = '—';
+        pctEl.className = 'text-2xl font-extrabold text-slate-900 mt-1';
+        noteEl.textContent = 'No classes in simulation yet';
+        return;
+      }
+
+      const proj = (newAttend / newTotal) * 100;
+      pctEl.textContent = `${proj.toFixed(1)}%`;
+      pctEl.className = `text-2xl font-extrabold mt-1 ${proj >= 80 ? 'text-emerald-600' : 'text-rose-600'}`;
+      noteEl.textContent = `${newAttend} / ${newTotal} classes (${proj >= 80 ? 'Meets 80% target' : 'Below 80% target'})`;
+    }
+
+    function getWeekKey(dateStr) {
+      const d = new Date(dateStr + 'T00:00:00');
+      const day = d.getDay();
+      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+      const monday = new Date(d.setDate(diff));
+      return formatLocalISO(monday);
+    }
+
+    function renderAnalytics() {
+      const period = state.analyticsPeriod;
+      const buckets = {};
+
+      Object.keys(state.logs)
+        .filter((d) => isDateInSemester(d))
+        .sort()
+        .forEach((dateStr) => {
+          let key = dateStr;
+          if (period === 'weekly') key = `Week of ${getWeekKey(dateStr)}`;
+          else if (period === 'monthly') key = dateStr.slice(0, 7);
+
+          if (!buckets[key]) buckets[key] = { present: 0, absent: 0, cancelled: 0 };
+          Object.values(state.logs[dateStr]).forEach((st) => {
+            if (st === 'present') buckets[key].present++;
+            else if (st === 'absent') buckets[key].absent++;
+            else if (st === 'cancelled') buckets[key].cancelled++;
+          });
+        });
+
+      const keys = Object.keys(buckets);
+      const pctSeries = keys.map((k) => {
+        const b = buckets[k];
+        const t = b.present + b.absent;
+        return t > 0 ? Number(((b.present / t) * 100).toFixed(1)) : 0;
+      });
+
+      const ctx = document.getElementById('periodTrendChart').getContext('2d');
+      if (trendChartInstance) trendChartInstance.destroy();
+
+      trendChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: keys.length ? keys : ['No Data'],
+          datasets: [
+            {
+              label: 'Attendance %',
+              data: keys.length ? pctSeries : [0],
+              borderColor: '#4f46e5',
+              backgroundColor: 'rgba(79, 70, 229, 0.12)',
+              fill: true,
+              tension: 0.3,
+              pointRadius: 4
+            },
+            {
+              label: '80% Target',
+              data: (keys.length ? keys : ['No Data']).map(() => 80),
+              borderColor: '#10b981',
+              borderDash: [5, 5],
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, max: 100, ticks: { callback: (v) => v + '%' } }
+          },
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+
+      const titleMap = { daily: 'Daily Attendance Log', weekly: 'Weekly Attendance Summary', monthly: 'Monthly Attendance Summary' };
+      document.getElementById('periodTableTitle').textContent = titleMap[period];
+      document.getElementById('periodRowCount').textContent = `${keys.length} ${keys.length === 1 ? 'entry' : 'entries'}`;
+
+      const tbody = document.getElementById('periodTableBody');
+      tbody.innerHTML = '';
+
+      if (keys.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400 text-xs">No attendance records inside your selected semester dates yet.</td></tr>';
+        return;
+      }
+
+      keys.slice().reverse().forEach((k) => {
+        const b = buckets[k];
+        const t = b.present + b.absent;
+        const pct = t > 0 ? ((b.present / t) * 100).toFixed(1) + '%' : '—';
+        const isSafe = t > 0 && (b.present / t) * 100 >= 80;
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50';
+        tr.innerHTML = `
+          <td class="py-3 px-4 font-semibold text-slate-800">${k}</td>
+          <td class="py-3 px-4 text-emerald-600 font-semibold">${b.present}</td>
+          <td class="py-3 px-4 text-rose-600 font-semibold">${b.absent}</td>
+          <td class="py-3 px-4 text-slate-500">${b.cancelled}</td>
+          <td class="py-3 px-4 font-bold text-slate-900">${pct}</td>
+          <td class="py-3 px-4">
+            ${t === 0 ? '<span class="text-xs text-slate-400">No held classes</span>' :
+              isSafe ? '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">&ge; 80%</span>' :
+              '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">&lt; 80%</span>'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderTimetableAndCourses() {
+      const listEl = document.getElementById('coursesList');
+      listEl.innerHTML = '';
+      state.courses.forEach((c) => {
+        const item = document.createElement('div');
+        item.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-white';
+        item.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background:${c.color}"></span>
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-slate-900">${c.code}</p>
+              <p class="text-xs text-slate-500 truncate">${c.name}</p>
+            </div>
+          </div>
+          <button data-id="${c.id}" class="del-course-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Remove course">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        `;
+        listEl.appendChild(item);
+      });
+
+      listEl.querySelectorAll('.del-course-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (state.courses.length <= 1) {
+            showToast('Keep at least one course.', 'warn');
+            return;
+          }
+          const cid = btn.dataset.id;
+          state.courses = state.courses.filter((c) => c.id !== cid);
+          state.timetable = state.timetable.filter((t) => t.courseId !== cid);
+          saveState();
+          renderAll();
+          showToast('Course removed.', 'info');
+        });
+      });
+
+      const ttCourseSelect = document.getElementById('ttCourse');
+      ttCourseSelect.innerHTML = state.courses.map((c) => `<option value="${c.id}">${c.code} — ${c.name}</option>`).join('');
+
+      const ttGrid = document.getElementById('timetableGrid');
+      ttGrid.innerHTML = '';
+      const order = [1, 2, 3, 4, 5, 6, 0];
+
+      order.forEach((dayNum) => {
+        const slots = state.timetable.filter((t) => Number(t.day) === dayNum).sort((a, b) => a.time.localeCompare(b.time));
+        if (slots.length === 0) return;
+
+        const dayBlock = document.createElement('div');
+        dayBlock.className = 'p-3 rounded-xl border border-slate-200 bg-slate-50/70';
+        dayBlock.innerHTML = `<p class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">${DAY_NAMES[dayNum]}</p>`;
+
+        const slotsWrap = document.createElement('div');
+        slotsWrap.className = 'flex flex-wrap gap-2';
+
+        slots.forEach((slot) => {
+          const course = state.courses.find((c) => c.id === slot.courseId);
+          if (!course) return;
+          const chip = document.createElement('div');
+          chip.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs shadow-sm';
+          chip.innerHTML = `
+            <span class="w-2 h-2 rounded-full" style="background:${course.color}"></span>
+            <span class="font-bold text-slate-800">${slot.time}</span>
+            <span class="text-slate-600">${course.code}</span>
+            <button data-slot="${slot.id}" class="del-slot-btn text-slate-400 hover:text-rose-600 ml-1" title="Delete slot">&times;</button>
+          `;
+          slotsWrap.appendChild(chip);
+        });
+
+        dayBlock.appendChild(slotsWrap);
+        ttGrid.appendChild(dayBlock);
+      });
+
+      if (ttGrid.children.length === 0) {
+        ttGrid.innerHTML = '<p class="text-xs text-slate-400 py-6 text-center">No timetable slots yet. Add your weekly classes above.</p>';
+      }
+
+      ttGrid.querySelectorAll('.del-slot-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.timetable = state.timetable.filter((s) => s.id !== btn.dataset.slot);
+          saveState();
+          renderAll();
+        });
+      });
+    }
+
+    function renderAll() {
+      renderHeaderControls();
+      renderKPIs();
+      renderDailyMarkList();
+      renderSubjectChartAndPills();
+      renderCutPlanner();
+      renderAnalytics();
+      renderTimetableAndCourses();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ---------- NOTIFICATIONS ----------
+    function triggerClassAlert(slot) {
+      const course = state.courses.find((c) => c.id === slot.courseId);
+      if (!course) return;
+      activeAlertSlot = slot;
+
+      document.getElementById('alertCourseTitle').textContent = `${course.code} — ${course.name}`;
+      document.getElementById('alertCourseMeta').textContent = `${slot.time}${slot.room ? ' • ' + slot.room : ''} — Please mark your attendance`;
+      document.getElementById('classAlertBanner').classList.remove('hidden');
+
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(880, ctx.currentTime);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.35);
+        }
+      } catch (e) {}
+
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(`Class Started: ${course.code}`, {
+            body: `${course.name} at ${slot.time}. Please mark your attendance!`
+          });
+        }
+      } catch (e) {
+        // Fallback to in-app banner already shown
+      }
+    }
+
+    function checkScheduledAlerts() {
+      if (!state.notificationsEnabled) return;
+      const now = new Date();
+      const todayISO = getTodayISO();
+      const day = now.getDay();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      state.timetable.forEach((slot) => {
+        if (Number(slot.day) === day && slot.time === hhmm) {
+          const key = `${todayISO}_${slot.id}`;
+          if (!state.notifiedSlotsToday[key]) {
+            state.notifiedSlotsToday[key] = true;
+            saveState();
+            triggerClassAlert(slot);
+          }
+        }
+      });
+    }
+
+    // ---------- EVENT LISTENERS ----------
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          b.classList.remove('active');
+          b.classList.add('text-slate-600');
+        });
+        btn.classList.add('active');
+        btn.classList.remove('text-slate-600');
+
+        ['dashboard', 'cutplanner', 'analytics', 'timetable'].forEach((t) => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== state.activeTab);
+        });
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('.period-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.analyticsPeriod = btn.dataset.period;
+        document.querySelectorAll('.period-btn').forEach((b) => {
+          b.classList.remove('bg-white', 'text-indigo-600', 'shadow-sm');
+          b.classList.add('text-slate-600');
+        });
+        btn.classList.add('bg-white', 'text-indigo-600', 'shadow-sm');
+        btn.classList.remove('text-slate-600');
+        renderAnalytics();
+      });
+    });
+
+    document.getElementById('semStartInput').addEventListener('change', (e) => {
+      state.semesterStart = e.target.value;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('semEndInput').addEventListener('change', (e) => {
+      state.semesterEnd = e.target.value;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('markDateInput').addEventListener('change', (e) => {
+      state.selectedDate = e.target.value || TODAY;
+      renderDailyMarkList();
+    });
+
+    document.getElementById('simCourseSelect').addEventListener('change', updateSimulator);
+    document.getElementById('simAttendRange').addEventListener('input', updateSimulator);
+    document.getElementById('simSkipRange').addEventListener('input', updateSimulator);
+
+    document.getElementById('addCourseForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = document.getElementById('newCourseCode').value.trim().toUpperCase();
+      const name = document.getElementById('newCourseName').value.trim();
+      if (!code || !name) return;
+
+      const palette = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6'];
+      state.courses.push({
+        id: 'c_' + Date.now(),
+        code,
+        name,
+        color: palette[state.courses.length % palette.length]
+      });
+      document.getElementById('newCourseCode').value = '';
+      document.getElementById('newCourseName').value = '';
+      saveState();
+      renderAll();
+      showToast(`Added ${code} — ${name}`, 'success');
+    });
+
+    document.getElementById('addTimetableForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const day = Number(document.getElementById('ttDay').value);
+      const courseId = document.getElementById('ttCourse').value;
+      const time = document.getElementById('ttTime').value;
+      if (!courseId || !time) return;
+
+      state.timetable.push({
+        id: 'tt_' + Date.now(),
+        day,
+        courseId,
+        time,
+        room: ''
+      });
+      saveState();
+      renderAll();
+      showToast('Timetable slot added.', 'success');
+    });
+
+    document.getElementById('toggleNotifBtn').addEventListener('click', async () => {
+      state.notificationsEnabled = !state.notificationsEnabled;
+      if (state.notificationsEnabled && 'Notification' in window && Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch (e) {}
+      }
+      saveState();
+      renderHeaderControls();
+      showToast(state.notificationsEnabled ? 'Class-start alerts enabled.' : 'Class-start alerts paused.', 'info');
+    });
+
+    document.getElementById('testNotifBtn').addEventListener('click', () => {
+      const sampleSlot = state.timetable[0] || { id: 'demo', courseId: state.courses[0].id, time: '09:00', room: 'Hall A1' };
+      triggerClassAlert(sampleSlot);
+    });
+
+    document.getElementById('alertMarkPresentBtn').addEventListener('click', () => {
+      if (activeAlertSlot) {
+        markAttendance(TODAY, activeAlertSlot.courseId, 'present');
+        document.getElementById('classAlertBanner').classList.add('hidden');
+        showToast('Marked Present for today!', 'success');
+      }
+    });
+
+    document.getElementById('alertMarkAbsentBtn').addEventListener('click', () => {
+      if (activeAlertSlot) {
+        markAttendance(TODAY, activeAlertSlot.courseId, 'absent');
+        document.getElementById('classAlertBanner').classList.add('hidden');
+        showToast('Marked Absent for today.', 'warn');
+      }
+    });
+
+    document.getElementById('alertDismissBtn').addEventListener('click', () => {
+      document.getElementById('classAlertBanner').classList.add('hidden');
+    });
+
+    document.getElementById('demoDataBtn').addEventListener('click', () => {
+      const sampleLogs = {};
+      for (let i = 28; i >= 1; i--) {
+        const dStr = addDaysISO(TODAY, -i);
+        const dow = new Date(dStr + 'T00:00:00').getDay();
+        const daySlots = state.timetable.filter((t) => Number(t.day) === dow);
+        if (daySlots.length === 0) continue;
+        sampleLogs[dStr] = {};
+        daySlots.forEach((slot, idx) => {
+          const seed = (i * 7 + idx * 3 + slot.courseId.length) % 10;
+          if (slot.courseId === 'bec2370' && seed < 4) sampleLogs[dStr][slot.courseId] = 'absent';
+          else if (seed === 0 || seed === 5) sampleLogs[dStr][slot.courseId] = 'absent';
+          else sampleLogs[dStr][slot.courseId] = 'present';
+        });
+      }
+      state.logs = sampleLogs;
+      saveState();
+      renderAll();
+      showToast('Sample semester attendance loaded!', 'success');
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const rows = [['Date', 'Course Code', 'Course Name', 'Status']];
+      Object.keys(state.logs).sort().forEach((dateStr) => {
+        if (!isDateInSemester(dateStr)) return;
+        Object.entries(state.logs[dateStr]).forEach(([cid, status]) => {
+          const c = state.courses.find((x) => x.id === cid);
+          if (c) rows.push([dateStr, c.code, `"${c.name}"`, status]);
+        });
+      });
+      const csv = rows.map((r) => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `attendance_${state.semesterStart}_to_${state.semesterEnd}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const payload = {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        semesterStart: state.semesterStart,
+        semesterEnd: state.semesterEnd,
+        courses: state.courses,
+        timetable: state.timetable,
+        logs: state.logs
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `campuspulse_backup_${TODAY}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Full JSON backup downloaded.', 'success');
+    });
+
+    document.getElementById('importJsonInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed || !Array.isArray(parsed.courses) || typeof parsed.logs !== 'object') {
+            showToast('Invalid backup JSON file.', 'error');
+            return;
+          }
+          state.courses = parsed.courses;
+          state.timetable = Array.isArray(parsed.timetable) ? parsed.timetable : state.timetable;
+          state.logs = parsed.logs || {};
+          if (parsed.semesterStart) state.semesterStart = parsed.semesterStart;
+          if (parsed.semesterEnd) state.semesterEnd = parsed.semesterEnd;
+          saveState();
+          renderAll();
+          showToast('Backup restored successfully!', 'success');
+        } catch (err) {
+          showToast('Could not read backup file.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('clearDataBtn').addEventListener('click', () => {
+      document.getElementById('resetModal').classList.remove('hidden');
+    });
+
+    document.getElementById('cancelResetBtn').addEventListener('click', () => {
+      document.getElementById('resetModal').classList.add('hidden');
+    });
+
+    document.getElementById('confirmResetBtn').addEventListener('click', () => {
+      state.logs = {};
+      saveState();
+      renderAll();
+      document.getElementById('resetModal').classList.add('hidden');
+      showToast('Attendance logs cleared.', 'info');
+    });
+
+    document.getElementById('exportIcsBtn').addEventListener('click', () => {
+      if (!state.timetable.length) {
+        showToast('Add at least one timetable slot first.', 'warn');
+        return;
+      }
+      const icsDays = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+      const startBase = state.semesterStart || TODAY;
+      const endBase = (state.semesterEnd || addDaysISO(TODAY, 90)).replace(/-/g, '') + 'T235959';
+
+      const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//CampusPulse//Attendance Timetable//EN',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH'
+      ];
+
+      state.timetable.forEach((slot) => {
+        const course = state.courses.find((c) => c.id === slot.courseId);
+        if (!course) return;
+        const targetDay = Number(slot.day);
+        const d = new Date(startBase + 'T00:00:00');
+        const diff = (targetDay - d.getDay() + 7) % 7;
+        d.setDate(d.getDate() + diff);
+
+        const [hh, mm] = slot.time.split(':').map(Number);
+        d.setHours(hh || 9, mm || 0, 0, 0);
+        const endD = new Date(d.getTime() + 60 * 60000);
+
+        const fmtDT = (dt) => {
+          const y = dt.getFullYear();
+          const m = String(dt.getMonth() + 1).padStart(2, '0');
+          const day = String(dt.getDate()).padStart(2, '0');
+          const hr = String(dt.getHours()).padStart(2, '0');
+          const mn = String(dt.getMinutes()).padStart(2, '0');
+          return `${y}${m}${day}T${hr}${mn}00`;
+        };
+
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:campuspulse-${slot.id}@local`,
+          `DTSTART:${fmtDT(d)}`,
+          `DTEND:${fmtDT(endD)}`,
+          `RRULE:FREQ=WEEKLY;BYDAY=${icsDays[targetDay]};UNTIL=${endBase}`,
+          `SUMMARY:${course.code} — ${course.name}`,
+          `DESCRIPTION:Class starting! Open CampusPulse to mark your attendance.`,
+          `LOCATION:${slot.room || 'Campus'}`,
+          'BEGIN:VALARM',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:${course.code} starting — mark attendance`,
+          'TRIGGER:PT0M',
+          'END:VALARM',
+          'END:VEVENT'
+        );
+      });
+
+      lines.push('END:VCALENDAR');
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `campuspulse_timetable_${state.semesterStart}_to_${state.semesterEnd}.ics`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Calendar (.ics) downloaded! Import it into Google Calendar.', 'success');
+    });
+
+    // ---------- INIT ----------
+    loadState();
+    renderAll();
+    setInterval(checkScheduledAlerts, 20000);
+  </script>
+</body>
+</html>
